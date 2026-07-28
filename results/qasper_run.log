@@ -1,0 +1,35 @@
+Dataset: qasper | docs=281 | queries=1005 | eval-queries(with gold in corpus)=1005 | qrels=no
+Retriever: bm25 | k=10 | max_tokens=256
+
+  [qasper] fixed(256/32) ...
+      recall@10=0.467  ndcg@10=0.360  mrr=0.327  #chunks=4711  chunk_time=0.04s
+  [qasper] recursive(256) ...
+      recall@10=0.466  ndcg@10=0.352  mrr=0.317  #chunks=4348  chunk_time=0.194s
+  [qasper] sentence(5/5) ...
+      recall@10=0.458  ndcg@10=0.344  mrr=0.309  #chunks=9211  chunk_time=0.201s
+  [qasper] semantic(p90) ...
+Warning: You are sending unauthenticated requests to the HF Hub. Please set a HF_TOKEN to enable higher rate limits and faster downloads.
+[1mBertModel LOAD REPORT[0m from: sentence-transformers/all-MiniLM-L6-v2
+Key                     | Status     |  | 
+------------------------+------------+--+-
+embeddings.position_ids | UNEXPECTED |  | 
+
+Notes:
+- UNEXPECTED:	can be ignored when loading from different task/architecture; not ok if you expect identical arch.
+      recall@10=0.450  ndcg@10=0.339  mrr=0.304  #chunks=7235  chunk_time=82.766s
+  [qasper] leanchunk(p90+struct) ...
+      recall@10=0.465  ndcg@10=0.352  mrr=0.317  #chunks=4361  chunk_time=2.824s
+
+================================================================================================
+RESULTS — qasper  (retriever=bm25, k=10)
+================================================================================================
+              chunker  recall@10  ndcg@10      mrr  n_chunks  avg_tokens  chunk_time_s  search_time_s  n_queries
+        fixed(256/32)   0.466667 0.359735 0.327027      4711       247.5         0.040          4.053       1005
+       recursive(256)   0.465672 0.351995 0.317081      4348       235.7         0.194          3.749       1005
+leanchunk(p90+struct)   0.464677 0.351706 0.316985      4361       235.0         2.824          4.018       1005
+        sentence(5/5)   0.457711 0.344089 0.308645      9211       111.3         0.201          7.750       1005
+        semantic(p90)   0.449751 0.338504 0.304104      7235       141.7        82.766          6.374       1005
+================================================================================================
+Quality = recall/ndcg/mrr (higher better).  Cost = n_chunks / chunk_time_s (lower better).
+
+Saved: /Users/md.latifurrahmanrafi/Desktop/Research/Adaptive Chunking Strategies for Efficient Retrieval-Augmented Generation Systems/results/qasper_bm25_k10.csv  and  /Users/md.latifurrahmanrafi/Desktop/Research/Adaptive Chunking Strategies for Efficient Retrieval-Augmented Generation Systems/results/qasper_bm25_k10.json

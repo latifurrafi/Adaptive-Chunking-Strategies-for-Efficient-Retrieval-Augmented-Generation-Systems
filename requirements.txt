@@ -1,0 +1,16 @@
+# Core evaluation harness
+numpy
+scipy
+scikit-learn
+rank_bm25
+tqdm
+pandas
+matplotlib
+
+# Semantic teacher + dense retrieval (optional but recommended)
+sentence-transformers
+torch
+
+# Datasets download (see download_datasets.py)
+datasets
+huggingface_hub

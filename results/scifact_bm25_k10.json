@@ -1,0 +1,60 @@
+{
+  "dataset": "scifact",
+  "retriever": "bm25",
+  "k": 10,
+  "max_tokens": 256,
+  "rows": [
+    {
+      "recall@10": 0.6681666666666666,
+      "ndcg@10": 0.5458947635722228,
+      "mrr": 0.512968253968254,
+      "n_queries": 300,
+      "chunker": "fixed(256/32)",
+      "n_chunks": 7024,
+      "avg_tokens": 155.7,
+      "chunk_time_s": 0.044,
+      "index_time_s": 0.193,
+      "search_time_s": 2.663,
+      "n_docs": 5183
+    },
+    {
+      "recall@10": 0.6679999999999999,
+      "ndcg@10": 0.5451931407827305,
+      "mrr": 0.5105780423280424,
+      "n_queries": 300,
+      "chunker": "recursive(256)",
+      "n_chunks": 6240,
+      "avg_tokens": 167.6,
+      "chunk_time_s": 0.21,
+      "index_time_s": 0.185,
+      "search_time_s": 2.382,
+      "n_docs": 5183
+    },
+    {
+      "recall@10": 0.6258333333333334,
+      "ndcg@10": 0.5136303048254375,
+      "mrr": 0.4873068783068783,
+      "n_queries": 300,
+      "chunker": "sentence(5/5)",
+      "n_chunks": 11133,
+      "avg_tokens": 94.0,
+      "chunk_time_s": 0.222,
+      "index_time_s": 0.191,
+      "search_time_s": 4.279,
+      "n_docs": 5183
+    },
+    {
+      "recall@10": 0.6423333333333333,
+      "ndcg@10": 0.5288333011074782,
+      "mrr": 0.49909788359788354,
+      "n_queries": 300,
+      "chunker": "leanchunk(p90+struct)",
+      "n_chunks": 9312,
+      "avg_tokens": 112.3,
+      "chunk_time_s": 5.353,
+      "index_time_s": 0.192,
+      "search_time_s": 3.549,
+      "n_docs": 5183
+    }
+  ]
+}

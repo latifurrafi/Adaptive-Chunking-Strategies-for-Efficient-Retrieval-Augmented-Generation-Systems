@@ -1,0 +1,48 @@
+{
+  "boundary_agreement": {
+    "precision": 0.2960954446854664,
+    "recall": 0.5783898305084746,
+    "f1": 0.3916786226685796
+  },
+  "rows": [
+    {
+      "recall@10": 0.4666666666666667,
+      "ndcg@10": 0.3597348157703657,
+      "mrr": 0.327026770907368,
+      "n_queries": 1005,
+      "chunker": "fixed(256/32)",
+      "n_chunks": 4711,
+      "avg_tokens": 247.5,
+      "chunk_time_s": 0.052,
+      "index_time_s": 0.242,
+      "search_time_s": 5.159,
+      "n_docs": 281
+    },
+    {
+      "recall@10": 0.4646766169154229,
+      "ndcg@10": 0.35170631194621005,
+      "mrr": 0.3169845218352681,
+      "n_queries": 1005,
+      "chunker": "leanchunk(p90+struct)",
+      "n_chunks": 4361,
+      "avg_tokens": 235.0,
+      "chunk_time_s": 2.858,
+      "index_time_s": 0.251,
+      "search_time_s": 3.993,
+      "n_docs": 281
+    },
+    {
+      "recall@10": 0.44477611940298506,
+      "ndcg@10": 0.3315791106899716,
+      "mrr": 0.2964100134249388,
+      "n_queries": 1005,
+      "chunker": "leanchunk(clf+struct)",
+      "n_chunks": 10817,
+      "avg_tokens": 94.8,
+      "chunk_time_s": 4.018,
+      "index_time_s": 0.211,
+      "search_time_s": 8.51,
+      "n_docs": 281
+    }
+  ]
+}

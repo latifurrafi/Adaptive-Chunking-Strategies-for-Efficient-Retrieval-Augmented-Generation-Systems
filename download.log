@@ -1,0 +1,37 @@
+[scifact] downloading (BEIR) ...
+Warning: You are sending unauthenticated requests to the HF Hub. Please set a HF_TOKEN to enable higher rate limits and faster downloads.
+  -> scifact: 5183 docs, 300 queries  [OK]
+[fiqa] downloading (BEIR) ...
+  -> fiqa: 57638 docs, 648 queries  [OK]
+[hotpotqa] downloading (multi-hop, distractor/val) ...
+  -> hotpotqa: 9768 docs, 1000 queries  [OK]
+[msmarco] downloading (web passages, v2.1/val) ...
+  -> msmarco: 7980 docs, 800 queries  [OK]
+[triviaqa] downloading (open-domain QA, queries+answers) ...
+  -> triviaqa: 0 docs, 1000 queries  [OK]
+[nq_open] downloading (open-domain QA, queries+answers) ...
+  -> nq_open: 0 docs, 1000 queries  [OK]
+[narrativeqa] downloading (long narratives/val) ...
+  -> narrativeqa: 30 docs, 904 queries  [OK]
+[quality] downloading (long-doc MC QA/val) ...
+  -> quality: 60 docs, 1000 queries  [OK]
+[qasper] downloading (scientific papers, direct) ...
+  -> qasper: 281 docs, 1005 queries  [OK]
+[cuad] downloading (legal contracts, direct) ...
+  -> cuad: 25 docs, 1025 queries  [OK]
+
+================================================================
+dataset            docs  queries  status
+----------------------------------------------------------------
+scifact            5183      300  OK
+fiqa              57638      648  OK
+hotpotqa           9768     1000  OK
+msmarco            7980      800  OK
+triviaqa              0     1000  OK
+nq_open               0     1000  OK
+narrativeqa          30      904  OK
+quality              60     1000  OK
+qasper              281     1005  OK
+cuad                 25     1025  OK
+================================================================
+done in 99s

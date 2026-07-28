@@ -1,0 +1,33 @@
+Warning: You are sending unauthenticated requests to the HF Hub. Please set a HF_TOKEN to enable higher rate limits and faster downloads.
+[1mBertModel LOAD REPORT[0m from: sentence-transformers/all-MiniLM-L6-v2
+Key                     | Status     |  | 
+------------------------+------------+--+-
+embeddings.position_ids | UNEXPECTED |  | 
+
+Notes:
+- UNEXPECTED:	can be ignored when loading from different task/architecture; not ok if you expect identical arch.
+[distill] building silver labels from teacher on qasper (<= 150 docs) ...
+[distill] gaps=23067  positives=2359 (10.2%)  in 46.7s
+[distill] boundary agreement vs teacher (held-out gaps): P=0.491 R=0.055 F1=0.099
+[distill] saved classifier -> /Users/md.latifurrahmanrafi/Desktop/Research/Adaptive Chunking Strategies for Efficient Retrieval-Augmented Generation Systems/models/leanchunk_gbdt_qasper.pkl
+
+[eval] on qasper ...
+  [qasper] fixed(256/32) ...
+      recall@10=0.467  ndcg@10=0.360  mrr=0.327  #chunks=4711  chunk_time=0.053s
+  [qasper] semantic(p90) ...
+      recall@10=0.450  ndcg@10=0.339  mrr=0.304  #chunks=7235  chunk_time=69.74s
+  [qasper] leanchunk(p90+struct) ...
+      recall@10=0.465  ndcg@10=0.352  mrr=0.317  #chunks=4361  chunk_time=2.694s
+  [qasper] leanchunk(clf+struct) ...
+      recall@10=0.462  ndcg@10=0.348  mrr=0.313  #chunks=4697  chunk_time=3.753s
+
+============================================================================================
+DISTILLATION RESULTS — train=qasper eval=qasper (boundary F1=0.099)
+============================================================================================
+              chunker  recall@10  ndcg@10      mrr  n_chunks  avg_tokens  chunk_time_s
+        fixed(256/32)   0.466667 0.359735 0.327027      4711       247.5         0.053
+leanchunk(p90+struct)   0.464677 0.351706 0.316985      4361       235.0         2.694
+leanchunk(clf+struct)   0.461692 0.347787 0.312702      4697       218.2         3.753
+        semantic(p90)   0.449751 0.338504 0.304104      7235       141.7        69.740
+============================================================================================
+Saved: /Users/md.latifurrahmanrafi/Desktop/Research/Adaptive Chunking Strategies for Efficient Retrieval-Augmented Generation Systems/results/distill_qasper_to_qasper.json
