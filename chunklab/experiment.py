@@ -2,7 +2,7 @@
 import time
 import numpy as np
 
-from .retrieval import BM25Retriever, DenseRetriever
+from .retrieval import make_retriever
 from .metrics import evaluate
 from .text import ntokens
 
@@ -15,13 +15,10 @@ def run_chunker(dataset, chunker, k=10, retriever="bm25", embedder=None, pool=30
         return None
     sizes = [ntokens(c.text) for c in chunks]
 
-    if retriever == "dense":
-        if embedder is None:
-            from .embedding import STEmbedder
-            embedder = STEmbedder()
-        r = DenseRetriever(embedder, pool=pool)
-    else:
-        r = BM25Retriever(pool=pool)
+    if retriever in ("dense", "hybrid") and embedder is None:
+        from .embedding import STEmbedder
+        embedder = STEmbedder()
+    r = make_retriever(retriever, embedder=embedder, pool=pool)
 
     t1 = time.perf_counter()
     r.index(chunks)

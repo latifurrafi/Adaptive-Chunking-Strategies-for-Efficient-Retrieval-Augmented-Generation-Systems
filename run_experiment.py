@@ -35,7 +35,7 @@ def main():
                     help="comma list of: fixed,recursive,sentence,semantic,leanchunk")
     ap.add_argument("--k", type=int, default=10)
     ap.add_argument("--max-tokens", type=int, default=256)
-    ap.add_argument("--retriever", default="bm25", choices=["bm25", "dense"])
+    ap.add_argument("--retriever", default="bm25", choices=["bm25", "dense", "hybrid"])
     ap.add_argument("--max-docs", type=int, default=None)
     ap.add_argument("--max-queries", type=int, default=None)
     ap.add_argument("--pool", type=int, default=300)

@@ -28,9 +28,14 @@ chunklab/
   retrieval.py    BM25 + Dense retrieval over chunks -> document ranking
   metrics.py      Recall@k, nDCG@k, MRR
   experiment.py   run one chunker over one dataset -> quality + cost row
-run_experiment.py CLI: benchmark chunkers on a dataset
+  generation.py   small local generator (Flan-T5) for downstream answer eval
+  answer_metrics.py  SQuAD-style EM / token-F1
+run_experiment.py   CLI: benchmark chunkers on a dataset (one retriever)
+run_retrievers.py   CLI: chunk once, evaluate BM25 / Dense / Hybrid together
+run_generation.py   CLI: downstream RAG answer quality (EM/F1) with a local LLM
 distill_leanchunk.py  CLI: distil the teacher into LeanChunk, then evaluate
-results/          CSV + JSON outputs
+plot_pareto.py / plot_retrievers.py / plot_generation.py  figures
+results/          CSV + JSON outputs + figures
 models/           saved distilled classifiers
 ```
 
@@ -75,11 +80,12 @@ Two modes, both CPU-only at serving time:
    to reproduce the semantic teacher's boundaries (`distill_leanchunk.py`). No
    transformer pass at inference — the win condition from the plan.
 
-## Roadmap (next)
+## Roadmap
 
-- [ ] Distillation results + boundary-agreement table (P/R/F1 vs teacher)
-- [ ] Dense + hybrid retrieval (`--retriever dense`)
-- [ ] Downstream answer quality (EM/F1, faithfulness) with a fixed generator
+- [x] BM25 benchmark + quality/cost Pareto (Figure A)
+- [x] Distillation + boundary-agreement (P/R/F1 vs teacher) — `distill_leanchunk.py`
+- [x] Dense + hybrid retrieval — `run_retrievers.py` (chunk once, all 3 retrievers)
+- [x] Downstream answer quality (EM/F1) with a fixed local generator — `run_generation.py`
 - [ ] Cross-domain generalisation (train on one dataset, evaluate on held-out domains)
-- [ ] Pareto plot (quality vs cost) — Figure A in the paper
-- [ ] Scale caps up for the full study; add a tabular dataset
+- [ ] Add faithfulness (LLM-judge) to the downstream eval
+- [ ] Scale caps up for the full study; add a tabular dataset; significance tests / CIs

@@ -1,0 +1,79 @@
+Generator device: mps | model=google/flan-t5-base
+
+=== hotpotqa: 150 answerable queries | retriever=hybrid ===
+Warning: You are sending unauthenticated requests to the HF Hub. Please set a HF_TOKEN to enable higher rate limits and faster downloads.
+[1mBertModel LOAD REPORT[0m from: sentence-transformers/all-MiniLM-L6-v2
+Key                     | Status     |  | 
+------------------------+------------+--+-
+embeddings.position_ids | UNEXPECTED |  | 
+
+Notes:
+- UNEXPECTED:	can be ignored when loading from different task/architecture; not ok if you expect identical arch.
+  [hotpotqa/fixed(256/32)] 9989 chunks, avg 88.1 tok, chunk 0.0s
+The tied weights mapping and config for this model specifies to tie shared.weight to lm_head.weight, but both are present in the checkpoints with different values, so we will NOT tie them. You should update the config with `tie_word_embeddings=False` to silence this warning.
+    k= 3: EM=0.273  F1=0.358  recall@3=0.577
+    k= 5: EM=0.100  F1=0.165  recall@5=0.680
+    k=10: EM=0.013  F1=0.044  recall@10=0.803
+  [hotpotqa/recursive(256)] 9893 chunks, avg 88.4 tok, chunk 0.2s
+    k= 3: EM=0.273  F1=0.359  recall@3=0.580
+    k= 5: EM=0.100  F1=0.167  recall@5=0.677
+    k=10: EM=0.013  F1=0.046  recall@10=0.807
+  [hotpotqa/sentence(5/5)] 12430 chunks, avg 70.4 tok, chunk 0.3s
+    k= 3: EM=0.327  F1=0.421  recall@3=0.590
+    k= 5: EM=0.113  F1=0.191  recall@5=0.677
+    k=10: EM=0.007  F1=0.039  recall@10=0.803
+  [hotpotqa/semantic(p90)] 17535 chunks, avg 49.9 tok, chunk 146.2s
+    k= 3: EM=0.300  F1=0.410  recall@3=0.557
+    k= 5: EM=0.273  F1=0.371  recall@5=0.657
+    k=10: EM=0.027  F1=0.058  recall@10=0.810
+  [hotpotqa/leanchunk(p90+struct)] 14053 chunks, avg 62.2 tok, chunk 5.6s
+    k= 3: EM=0.300  F1=0.399  recall@3=0.570
+    k= 5: EM=0.173  F1=0.256  recall@5=0.667
+    k=10: EM=0.000  F1=0.031  recall@10=0.797
+
+=== msmarco: 150 answerable queries | retriever=hybrid ===
+  [msmarco/fixed(256/32)] 7980 chunks, avg 57.0 tok, chunk 0.0s
+    k= 3: EM=0.107  F1=0.300  recall@3=0.580
+    k= 5: EM=0.087  F1=0.276  recall@5=0.700
+    k=10: EM=0.007  F1=0.117  recall@10=0.900
+  [msmarco/recursive(256)] 7980 chunks, avg 57.0 tok, chunk 0.2s
+    k= 3: EM=0.107  F1=0.300  recall@3=0.580
+    k= 5: EM=0.087  F1=0.276  recall@5=0.700
+    k=10: EM=0.007  F1=0.117  recall@10=0.900
+  [msmarco/sentence(5/5)] 8878 chunks, avg 51.3 tok, chunk 0.2s
+    k= 3: EM=0.100  F1=0.308  recall@3=0.560
+    k= 5: EM=0.080  F1=0.288  recall@5=0.710
+    k=10: EM=0.013  F1=0.123  recall@10=0.907
+  [msmarco/semantic(p90)] 13302 chunks, avg 34.2 tok, chunk 97.0s
+    k= 3: EM=0.080  F1=0.279  recall@3=0.573
+    k= 5: EM=0.073  F1=0.270  recall@5=0.693
+    k=10: EM=0.047  F1=0.204  recall@10=0.893
+  [msmarco/leanchunk(p90+struct)] 11137 chunks, avg 40.9 tok, chunk 4.1s
+    k= 3: EM=0.093  F1=0.281  recall@3=0.523
+    k= 5: EM=0.100  F1=0.294  recall@5=0.710
+    k=10: EM=0.000  F1=0.132  recall@10=0.880
+
+==============================================================================
+F1 by chunker x k — hotpotqa
+==============================================================================
+k                          3       5       10
+chunker                                      
+sentence(5/5)          0.4206  0.1912  0.0391
+semantic(p90)          0.4097  0.3711  0.0584
+leanchunk(p90+struct)  0.3988  0.2555  0.0311
+recursive(256)         0.3592  0.1672  0.0458
+fixed(256/32)          0.3582  0.1653  0.0439
+
+==============================================================================
+F1 by chunker x k — msmarco
+==============================================================================
+k                          3       5       10
+chunker                                      
+sentence(5/5)          0.3083  0.2879  0.1228
+fixed(256/32)          0.3003  0.2762  0.1174
+recursive(256)         0.3003  0.2762  0.1174
+leanchunk(p90+struct)  0.2806  0.2937  0.1319
+semantic(p90)          0.2791  0.2702  0.2044
+==============================================================================
+
+Saved: /Users/md.latifurrahmanrafi/Desktop/Research/Adaptive Chunking Strategies for Efficient Retrieval-Augmented Generation Systems/results/robustness.csv / .json

@@ -1,0 +1,57 @@
+Warning: You are sending unauthenticated requests to the HF Hub. Please set a HF_TOKEN to enable higher rate limits and faster downloads.
+[1mBertModel LOAD REPORT[0m from: sentence-transformers/all-MiniLM-L6-v2
+Key                     | Status     |  | 
+------------------------+------------+--+-
+embeddings.position_ids | UNEXPECTED |  | 
+
+Notes:
+- UNEXPECTED:	can be ignored when loading from different task/architecture; not ok if you expect identical arch.
+Dataset: scifact | docs=5183 | eval-queries=300 | qrels=yes
+
+[scifact] chunker=fixed(256/32)
+  chunked: 7024 chunks, avg 155.7 tok, in 0.04s
+  dense-encoded 7024 chunks in 39.9s
+    bm25    recall@10=0.668  ndcg=0.546  mrr=0.513
+    dense   recall@10=0.802  ndcg=0.647  mrr=0.601
+    hybrid  recall@10=0.735  ndcg=0.631  mrr=0.602
+
+[scifact] chunker=recursive(256)
+  chunked: 6240 chunks, avg 167.6 tok, in 0.22s
+  dense-encoded 6240 chunks in 30.3s
+    bm25    recall@10=0.668  ndcg=0.545  mrr=0.511
+    dense   recall@10=0.798  ndcg=0.652  mrr=0.610
+    hybrid  recall@10=0.735  ndcg=0.634  mrr=0.606
+
+[scifact] chunker=sentence(5/5)
+  chunked: 11133 chunks, avg 94.0 tok, in 0.23s
+  dense-encoded 11133 chunks in 46.7s
+    bm25    recall@10=0.626  ndcg=0.514  mrr=0.487
+    dense   recall@10=0.797  ndcg=0.661  mrr=0.624
+    hybrid  recall@10=0.759  ndcg=0.628  mrr=0.594
+
+[scifact] chunker=semantic(p90)
+  chunked: 11294 chunks, avg 92.6 tok, in 129.33s
+  dense-encoded 11294 chunks in 43.7s
+    bm25    recall@10=0.626  ndcg=0.510  mrr=0.480
+    dense   recall@10=0.796  ndcg=0.623  mrr=0.573
+    hybrid  recall@10=0.731  ndcg=0.617  mrr=0.585
+
+[scifact] chunker=leanchunk(p90+struct)
+  chunked: 9312 chunks, avg 112.3 tok, in 4.38s
+  dense-encoded 9312 chunks in 37.0s
+    bm25    recall@10=0.642  ndcg=0.529  mrr=0.499
+    dense   recall@10=0.781  ndcg=0.622  mrr=0.576
+    hybrid  recall@10=0.731  ndcg=0.626  mrr=0.600
+
+============================================================================================
+QUALITY (recall@10) — rows=chunker, cols=retriever   [scifact]
+============================================================================================
+retriever                bm25   dense  hybrid
+chunker                                      
+fixed(256/32)          0.6682  0.8022  0.7352
+leanchunk(p90+struct)  0.6423  0.7812  0.7310
+recursive(256)         0.6680  0.7982  0.7352
+semantic(p90)          0.6257  0.7960  0.7314
+sentence(5/5)          0.6258  0.7967  0.7595
+============================================================================================
+Saved: /Users/md.latifurrahmanrafi/Desktop/Research/Adaptive Chunking Strategies for Efficient Retrieval-Augmented Generation Systems/results/scifact_retrievers_k10.csv / .json

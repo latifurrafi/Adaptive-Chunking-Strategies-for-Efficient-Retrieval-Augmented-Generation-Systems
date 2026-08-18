@@ -1,0 +1,3 @@
+chunker,EM,F1,recall@5,n_chunks,avg_tokens,chunk_time_s,gen_time_s,n_answered
+fixed(256/32),0.0,0.0517,0.4,4711,247.5,0.04,52.8,20
+leanchunk(p90+struct),0.0,0.0438,0.5,4361,235.0,2.67,4.2,20

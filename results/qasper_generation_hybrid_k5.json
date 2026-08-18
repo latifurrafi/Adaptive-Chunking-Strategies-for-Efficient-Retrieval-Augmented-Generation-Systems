@@ -1,0 +1,30 @@
+{
+  "dataset": "qasper",
+  "retriever": "hybrid",
+  "k": 5,
+  "model": "google/flan-t5-base",
+  "rows": [
+    {
+      "chunker": "fixed(256/32)",
+      "EM": 0.0,
+      "F1": 0.0517,
+      "recall@5": 0.4,
+      "n_chunks": 4711,
+      "avg_tokens": 247.5,
+      "chunk_time_s": 0.04,
+      "gen_time_s": 52.8,
+      "n_answered": 20
+    },
+    {
+      "chunker": "leanchunk(p90+struct)",
+      "EM": 0.0,
+      "F1": 0.0438,
+      "recall@5": 0.5,
+      "n_chunks": 4361,
+      "avg_tokens": 235.0,
+      "chunk_time_s": 2.67,
+      "gen_time_s": 4.2,
+      "n_answered": 20
+    }
+  ]
+}

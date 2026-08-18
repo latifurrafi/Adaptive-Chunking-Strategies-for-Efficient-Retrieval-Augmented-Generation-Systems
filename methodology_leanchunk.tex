@@ -1,0 +1,415 @@
+\documentclass[11pt]{article}
+\usepackage[margin=1in]{geometry}
+\usepackage[T1]{fontenc}
+\usepackage{amsmath,amssymb,amsfonts}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{xcolor}
+\usepackage{caption}
+\usepackage[ruled,vlined,linesnumbered]{algorithm2e}
+\usepackage{tikz}
+\usetikzlibrary{positioning,arrows.meta,calc,shapes.geometric,fit,backgrounds}
+\usepackage[authoryear,round]{natbib}
+\usepackage[colorlinks=true,linkcolor=blue,citecolor=blue]{hyperref}
+\setcitestyle{aysep={}}   % Chicago author-date: (Author Year), no comma
+
+\definecolor{navy}{HTML}{1F3A5F}
+\definecolor{accent}{HTML}{C1440E}
+\definecolor{teal}{HTML}{1E6B4F}
+\definecolor{plum}{HTML}{6B2D5C}
+
+\title{\vspace{-2.5em}\textbf{Methodology: Adaptive Chunking Strategies for\\ Efficient Retrieval-Augmented Generation Systems}}
+\author{}
+\date{}
+
+\begin{document}
+\maketitle
+\vspace{-3.5em}
+
+\section{Methodology}
+This work studies \emph{document chunking}, the segmentation stage that decides what a
+Retrieval-Augmented Generation (RAG) system is able to retrieve and, ultimately, generate from
+\citep{lewis}. Chunking is often treated as a minor preprocessing detail, yet the way a document is
+divided into retrievable units controls which pieces of evidence can be found, how coherent that
+evidence is, how many tokens the generator has to read, and therefore the final answer quality, the
+latency, and the operating cost of the whole system. Our central hypothesis is that most of the
+useful chunking signal can be captured by \emph{cheap, embedding-light} cues, so that the accuracy of
+an expensive semantic chunker can be approached at a small fraction of its computational cost. In
+order to test this hypothesis in a fair and reproducible way, the methodology is organised into five
+parts: (i) a formal definition of the chunking problem, (ii) a unified, cost-aware benchmark that
+places every strategy on the same footing, (iii) a portfolio of chunkers that includes the proposed
+\textbf{LeanChunk} method together with a distilled variant, (iv) a carefully controlled
+retrieval-and-generation pipeline in which every component except the chunker is held fixed, and
+(v) a robustness, statistical, and ablation protocol. Figure~\ref{fig:pipeline} gives an overview of
+the complete pipeline before the individual components are described in detail.
+
+\begin{figure}[tb]
+\centering
+\begin{tikzpicture}[
+  font=\scriptsize,
+  box/.style={rectangle,rounded corners=2pt,draw=navy!70,fill=navy!8,align=center,
+              minimum height=8mm,inner sep=3pt,text width=20mm},
+  offb/.style={rectangle,rounded corners=2pt,draw=plum!70,fill=plum!8,align=center,
+               minimum height=7mm,inner sep=3pt,text width=20mm},
+  lean/.style={rectangle,rounded corners=2pt,draw=accent,fill=accent!10,align=center,
+               minimum height=8mm,inner sep=3pt,text width=22mm,line width=0.8pt},
+  ev/.style={rectangle,rounded corners=2pt,draw=teal!70,fill=teal!8,align=center,
+             minimum height=8mm,inner sep=3pt,text width=150mm},
+  ar/.style={-{Stealth[length=2mm]},draw=gray!70,line width=0.6pt}
+]
+\node[offb] (teacher) {Semantic teacher\\(Eq.~\ref{eq:sembound})};
+\node[offb,right=6mm of teacher] (silver) {Silver boundary\\labels};
+\node[offb,right=6mm of silver] (train) {Train classifier\\$f_\vartheta,\ \theta^\star$};
+\begin{scope}[on background layer]
+\node[draw=plum!40,dashed,rounded corners,fit=(teacher)(silver)(train),
+      inner sep=3mm,label={[plum,font=\scriptsize\itshape]above:offline, one-time distillation}] (offbox) {};
+\end{scope}
+\node[box,below=13mm of teacher] (doc) {Document\\$(+$ structure$)$};
+\node[box,right=6mm of doc] (feat) {Cheap features\\struct $+$ TF-IDF};
+\node[lean,right=6mm of feat] (lean) {\textbf{LeanChunk}\\boundary detector};
+\node[box,right=6mm of lean] (index) {Chunks\\$\to$ index};
+\node[box,below=9mm of feat] (retr) {Retrieve\\BM25 / Dense / Hybrid};
+\node[box,right=6mm of retr] (prompt) {Question-first\\prompt (Eq.~\ref{eq:budget})};
+\node[box,right=6mm of prompt] (gen) {Generator $g$\\(fixed)};
+\node[ev,below=8mm of retr.south west,anchor=north west,xshift=-16mm] (eval)
+  {Evaluation: quality (Recall@$k$, nDCG, EM/$F_1$, cover) $\times$ cost ($T_{\mathcal{C}}$, $|\mathbb{C}|$, latency)
+   $\;\Rightarrow\;$ Pareto frontier (Eq.~\ref{eq:pareto}) and $k$-robustness sweep};
+\draw[ar] (teacher) -- (silver);
+\draw[ar] (silver) -- (train);
+\draw[ar,plum!70,dashed] (train.south) to[out=-90,in=90] (lean.north);
+\draw[ar] (doc) -- (feat);
+\draw[ar] (feat) -- (lean);
+\draw[ar] (lean) -- (index);
+\draw[ar] (index.south) to[out=-90,in=90] (gen.north);
+\draw[ar] (retr) -- (prompt);
+\draw[ar] (prompt) -- (gen);
+\draw[ar] (index.south) |- (retr.east);
+\draw[ar] (retr.south) to[out=-90,in=90] (eval.north-|retr);
+\end{tikzpicture}
+\caption{Methodology pipeline of the proposed LeanChunk framework. An expensive semantic teacher is
+distilled \emph{offline} into a lightweight boundary detector. \emph{Online}, chunking then relies
+only on cheap structural and lexical signals, after which a fixed retriever and a fixed generator are
+used so that every measured difference can be attributed to the chunking stage on a quality-versus-cost
+plane.}
+\label{fig:pipeline}
+\end{figure}
+
+\subsection{Problem Definition and Research Questions}
+Traditional \emph{fixed-size} chunking cuts text into uniform windows of a preset length. It is
+simple and fast, but because it ignores sentence and topic boundaries, it frequently splits a single
+idea across two chunks, which hurts both retrieval and reading comprehension. \emph{Semantic}
+chunking instead places boundaries where the meaning of the text shifts, and it detects those shifts
+by computing a transformer embedding for every sentence \citep{sbert}. Semantic chunking produces
+more coherent units, but embedding every sentence is computationally expensive, and recent evidence
+indicates that this additional cost is often not repaid by measurable downstream gains
+\citep{semanticcost}. Moreover, despite the large number of competing strategies, the field still
+lacks a shared, cost-aware evaluation protocol, so results reported in different papers are frequently
+not comparable. These two gaps, namely the questionable value of expensive chunking and the absence
+of a common benchmark, motivate a framework that (a) evaluates every chunker under one identical
+protocol and (b) reproduces the quality of an expensive chunker at a low cost. The study is guided by
+four research questions:
+\begin{itemize}
+  \item \textbf{RQ1:} How do the various chunking strategies trade off retrieval and answer quality
+        against computational cost, and does that trade-off change from one document domain to
+        another?
+  \item \textbf{RQ2:} Can cheap, embedding-light signals, specifically document structure and lexical
+        cohesion, reproduce the boundaries that an expensive semantic teacher would choose?
+  \item \textbf{RQ3:} Where does the proposed cost-efficient chunker lie on the quality-versus-cost
+        Pareto frontier, relative to fixed, recursive, sentence, and semantic chunking?
+  \item \textbf{RQ4:} How robustly does chunking quality generalise as the number of retrieved chunks
+        $k$ grows, and as the evaluation moves from one dataset to another?
+\end{itemize}
+
+\subsection{Task Formalisation}
+We now state the problem precisely so that the remaining components can be defined without ambiguity.
+Let $\mathcal{D}=\{d_1,\dots,d_M\}$ be a collection of documents. A \emph{chunker} is a function
+$\mathcal{C}$ that segments a document $d$ into an ordered set of contiguous chunks, and the union of
+these chunks over all documents forms the searchable index:
+\begin{equation}
+\mathcal{C}(d)=\{c_1,\dots,c_{n_d}\},\qquad
+\mathbb{C}=\bigcup_{d\in\mathcal{D}}\mathcal{C}(d).
+\end{equation}
+Given a query $q$ whose set of gold-relevant documents is $G_q\subseteq\mathcal{D}$, a retriever
+assigns a score $s(q,c)$ to every chunk and returns the $k$ highest-scoring chunks:
+\begin{equation}
+R_k(q)=\operatorname*{arg\,top\text{-}k}_{c\in\mathbb{C}}\ s(q,c).
+\end{equation}
+Each chunk is linked back to its parent document by the mapping $\pi(c)$, and the retrieved document
+ranking is obtained by reading the parent documents in score order and removing repeats. Finally, a
+generator $g$ reads the query together with the retrieved chunks and produces the answer
+\begin{equation}
+\hat a \;=\; g\!\left(q,\ \textstyle\bigoplus_{c\in R_k(q)} c\right),
+\end{equation}
+where $\bigoplus$ denotes ordered concatenation of the chunk texts. Throughout the study the retriever
+$R$ and the generator $g$ are kept identical for every chunker, which guarantees that any observed
+difference in the results is caused by the chunking function $\mathcal{C}$ and nothing else.
+
+\subsection{Unified Cost-Aware Benchmark}
+To remove the confound of incomparable evaluations, every dataset is converted into a single common
+schema before use: a set of \texttt{documents} with fields $(\texttt{doc\_id},\texttt{title},
+\texttt{text})$, a set of \texttt{queries} with fields $(\texttt{qid},\texttt{question},
+\texttt{answers},\texttt{gold\_doc\_ids})$, and, where available, graded relevance judgments
+\texttt{qrels}. Ten datasets spanning six domains are unified in this way, and a representative subset
+is listed in Table~\ref{tab:data}. When human relevance judgments are not provided, relevance is
+recovered from the supervision that the dataset already contains, for example the supporting facts in
+a multi-hop question, the selected passage in a web-search query, or simply the source document of a
+question-answer pair. All evaluation is carried out at the document level, which is what allows short
+passage collections and long-document collections to be compared under one protocol, following the
+spirit of zero-shot retrieval benchmarks such as BEIR \citep{beir}.
+
+\begin{table}[t]
+\centering\small
+\caption{Representative datasets in the unified benchmark. The listed counts are the tractable subset
+sizes used for fast iteration; the caps can be raised for the final study.}
+\label{tab:data}
+\begin{tabular}{@{}llrrl@{}}
+\toprule
+\textbf{Dataset} & \textbf{Domain} & \textbf{Docs} & \textbf{Queries} & \textbf{Relevance signal} \\
+\midrule
+SciFact       & Scientific        & 5{,}183 & 300   & graded qrels \\
+FiQA-2018     & Financial         & 57{,}638 & 648  & graded qrels \\
+HotpotQA      & Multi-hop QA      & 9{,}768 & 1{,}000 & supporting facts \\
+MS MARCO      & Web passage       & 7{,}980 & 800   & selected passage \\
+QASPER        & Scientific (long) & 281     & 1{,}005 & source paper \\
+NarrativeQA   & Narrative (long)  & 30      & 904   & source story \\
+CUAD          & Legal (long)      & 25      & 1{,}025 & source contract \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{Chunking Portfolio and the Semantic Teacher}
+Five families of chunkers are compared, and they are summarised together with their cost class in
+Table~\ref{tab:portfolio}. The three cheap baselines are \emph{fixed-size} chunking, which uses token
+windows with a small overlap, \emph{recursive} chunking, which greedily packs whole paragraphs and
+then sentences up to a size cap, and \emph{sentence-window} chunking, which groups a fixed number of
+sentences per chunk with a stride. The expensive \emph{semantic} chunker plays the role of the
+\textbf{teacher} that the proposed method will try to imitate. For a document with sentences
+$s_1,\dots,s_n$, it first computes a transformer embedding $\mathbf{e}_i=\phi(s_i)$ for every
+sentence and then measures how much the meaning changes between neighbouring sentences using the
+consecutive semantic distance
+\begin{equation}
+\delta_i \;=\; 1-\cos(\mathbf{e}_i,\mathbf{e}_{i+1}),\qquad i=1,\dots,n-1.
+\label{eq:semdist}
+\end{equation}
+A boundary is inserted wherever this distance is unusually large, which is defined relative to the
+distribution of distances inside the same document:
+\begin{equation}
+b_i^{\text{sem}} \;=\; \mathbb{1}\!\left[\delta_i > \tau_p\right],\qquad
+\tau_p=\mathrm{percentile}_{p}\big(\{\delta_1,\dots,\delta_{n-1}\}\big).
+\label{eq:sembound}
+\end{equation}
+Because the semantic chunker must run the transformer once for each of the $n$ sentences, its cost
+grows with the length of every document, and it is exactly this per-sentence cost that the proposed
+method is designed to avoid.
+
+\begin{table}[t]
+\centering\small
+\caption{The chunking portfolio compared under the unified protocol, ordered from the cheapest
+baseline to the proposed method.}
+\label{tab:portfolio}
+\begin{tabular}{@{}lll@{}}
+\toprule
+\textbf{Chunker} & \textbf{Cost class} & \textbf{Boundary signal} \\
+\midrule
+Fixed-size        & floor      & token count only \\
+Recursive         & low        & paragraph and sentence packing \\
+Sentence-window   & low        & fixed sentence count \\
+Semantic (teacher)& high       & transformer embedding distance, Eq.~\eqref{eq:sembound} \\
+\textbf{LeanChunk (ours)} & low & structure and TF-IDF cohesion, or a distilled classifier \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{LeanChunk: Cost-Efficient Boundary Detection}
+The proposed LeanChunk method replaces the expensive per-sentence transformer pass with two signals
+that are almost free to compute on a CPU. The first signal is a \emph{structural prior}
+$\sigma_i\in\{0,1\}$, which is switched on when the next sentence $s_{i+1}$ starts a new paragraph or
+a heading. This information comes directly from the markup and punctuation of the document and
+therefore costs essentially nothing to obtain, yet it captures many of the boundaries that a human
+would place. The second signal is a \emph{lexical cohesion} distance, which measures how much the
+vocabulary changes between two neighbouring sentences using their $\ell_2$-normalised TF-IDF vectors
+$\mathbf{u}_i$:
+\begin{equation}
+\hat\delta_i \;=\; 1-\cos(\mathbf{u}_i,\mathbf{u}_{i+1}).
+\label{eq:tfidf}
+\end{equation}
+Computing this distance is roughly $10^2$ to $10^3$ times cheaper than a transformer embedding, and
+it approximates the same notion of a topic shift. In the heuristic version of LeanChunk, a boundary
+is inserted whenever either the vocabulary changes sharply or a structural break is present:
+\begin{equation}
+b_i^{\text{lean}} \;=\;
+\mathbb{1}\!\left[\hat\delta_i>\hat\tau_p \ \lor\ \sigma_i=1\right].
+\label{eq:leanbound}
+\end{equation}
+The candidate boundaries are then grouped into final chunks under a token budget $T_{\max}$, as shown
+in Algorithm~\ref{alg:lean}, which keeps the chunks coherent, non-overlapping, and of bounded size.
+The percentile $\hat\tau_p$, or the learned threshold introduced next, acts as a single dial that
+trades quality against cost. Because this dial can be set per document type, the method is
+\emph{adaptive}, while remaining \emph{efficient} because no neural network is evaluated at
+chunking time.
+
+\begin{algorithm}[t]
+\small
+\SetKwInOut{Input}{Input}\SetKwInOut{Output}{Output}
+\Input{document $d$; token cap $T_{\max}$; percentile $p$; boundary scorer $\beta(\cdot)$}
+\Output{ordered chunks $\{c_1,\dots\}$}
+$(s_1,\dots,s_n)\leftarrow$ \textsc{Segment}$(d)$ \tcp*{sentences and structural flags}
+$\hat{\boldsymbol\delta}\leftarrow$ TF-IDF cohesion distances, Eq.~\eqref{eq:tfidf}\;
+$\hat\tau_p\leftarrow\mathrm{percentile}_p(\hat{\boldsymbol\delta})$\;
+$B\leftarrow\varnothing$\;
+\For{$i\leftarrow 1$ \KwTo $n-1$}{
+  \If{$\beta(i)$ \textnormal{fires} \textbf{(Eq.~\eqref{eq:leanbound}, or classifier $f(x_i)\!\ge\!\theta^\star$)}}{
+     $B\leftarrow B\cup\{i\}$ \tcp*{record a candidate boundary}
+  }
+}
+\Return \textsc{GreedyGroup}$(s_{1:n}, B, T_{\max})$ \tcp*{size-capped, boundary-aligned merge}
+\caption{LeanChunk boundary detection and grouping.}
+\label{alg:lean}
+\end{algorithm}
+
+\subsection{Chunking by Distillation}
+The heuristic rule already works well, but its accuracy can be improved by learning directly from the
+teacher, a process known as \emph{knowledge distillation}. The idea is to pay the cost of the
+expensive semantic chunker only once, offline, and then serve its behaviour cheaply forever. First,
+the semantic teacher of Eq.~\eqref{eq:sembound} is run over a set of training documents to produce
+\emph{silver} boundary labels $y_i=b_i^{\text{sem}}$. Next, for each gap between two sentences, a
+small vector of cheap features is extracted,
+\begin{equation}
+\mathbf{x}_i=\big[\ \hat\delta_i,\ \sigma_i^{\text{para}},\ \sigma_i^{\text{head}},\
+|s_i|,\ |s_{i+1}|,\ \mathrm{chars}(s_i),\ \mathrm{chars}(s_{i+1})\ \big],
+\end{equation}
+which collects the lexical cohesion distance, the structural flags, and simple length statistics.
+A lightweight classifier $f_\vartheta$, such as a logistic regression or a gradient-boosted tree, is
+then trained to predict the teacher's labels. Because genuine boundaries are rare (only about one gap
+in ten is a boundary), the training objective is a class-weighted cross-entropy that gives more
+importance to the minority boundary class:
+\begin{equation}
+\mathcal{L}(\vartheta)=-\sum_{i}\Big[\,\omega_1\,y_i\log f_\vartheta(\mathbf{x}_i)
++\omega_0\,(1-y_i)\log\!\big(1-f_\vartheta(\mathbf{x}_i)\big)\Big].
+\end{equation}
+For the same reason, a fixed decision threshold of one half would predict far too few boundaries, so
+the threshold is \emph{calibrated} on held-out gaps to maximise the boundary $F_1$ score:
+\begin{equation}
+\theta^\star=\arg\max_{\theta\in(0,1)} F_1\!\big(y,\ \mathbb{1}[f_\vartheta(\mathbf{x})\ge\theta]\big).
+\label{eq:theta}
+\end{equation}
+At serving time, a boundary is placed whenever $f_\vartheta(\mathbf{x}_i)\ge\theta^\star$. Since this
+prediction uses only the cheap features and never calls the transformer, the cost of chunking falls
+back to roughly that of simple fixed-size chunking, while the quality moves toward that of the
+expensive teacher.
+
+\subsection{Retrieval Models}
+Three retrievers are evaluated over the same chunk index so that the chunking comparison does not
+depend on a single retrieval method. \emph{BM25} is a classical lexical model that rewards exact word
+overlap between the query and the chunk \citep{bm25}:
+\begin{equation}
+s_{\text{bm25}}(q,c)=\sum_{t\in q}\mathrm{IDF}(t)\,
+\frac{f(t,c)\,(k_1+1)}{f(t,c)+k_1\big(1-b+b\,|c|/\overline{|c|}\big)}.
+\end{equation}
+\emph{Dense} retrieval instead compares the meaning of the query and the chunk through the cosine
+similarity of their embeddings, $s_{\text{dense}}(q,c)=\cos(\phi(q),\phi(c))$, which can match
+paraphrases that share no words \citep{dpr}. \emph{Hybrid} retrieval combines the strengths of both
+by fusing their two ranked lists with Reciprocal Rank Fusion \citep{rrf}, where a chunk that appears
+near the top of either list receives a high combined score:
+\begin{equation}
+s_{\text{hyb}}(c)=\sum_{r\in\{\text{bm25},\text{dense}\}}\frac{1}{k_{\text{rrf}}+\mathrm{rank}_r(c)}.
+\label{eq:rrf}
+\end{equation}
+
+\subsection{Downstream Generation with Truncation-Controlled Prompting}
+A subtle but important requirement, and one of the methodological contributions of this work, is that
+the downstream evaluation must not be distorted by the finite context window of the generator. If the
+question is simply appended after a long list of retrieved chunks, then at large $k$ the model's
+right-truncation can silently cut the question off the end of the prompt, so the model answers a
+question it never actually read, and the answer quality collapses for reasons that have nothing to do
+with chunking. To prevent this artefact, we adopt a \emph{question-first, context-budgeted} prompt.
+Given a context window of $L_{\max}$ tokens, the context is trimmed to a budget that always leaves
+room for the instruction, the question, and the generated answer:
+\begin{equation}
+B_{\text{ctx}} \;=\; L_{\max} - L_{\text{head}} - L_{\text{tail}} - L_{\text{gen}}.
+\label{eq:budget}
+\end{equation}
+A single instruction-tuned generator with a long context window is used for every chunker, so that
+the answer quality reflects the retrieved context alone.
+
+\subsection{Evaluation Metrics}
+The evaluation reports three kinds of quantity: retrieval quality, answer quality, and cost.
+\textbf{Retrieval quality} is measured over the de-duplicated document ranking using Recall@$k$, which
+asks how many of the relevant documents were retrieved, together with nDCG@$k$ and Mean Reciprocal
+Rank (MRR), which additionally reward placing the relevant documents near the top:
+\begin{align}
+\text{Recall@}k &= \frac{|\{\pi(c):c\in R_k(q)\}\cap G_q|}{|G_q|}, &
+\text{MRR} &= \frac{1}{|Q|}\sum_{q\in Q}\frac{1}{\mathrm{rank}_q^\star},\\
+\text{nDCG@}k &= \frac{1}{\mathrm{IDCG}_k}\sum_{j=1}^{k}\frac{\mathrm{rel}_j}{\log_2(j+1)},
+\end{align}
+where $\mathrm{rank}_q^\star$ is the rank of the first relevant document. \textbf{Answer quality} uses
+the standard Exact Match and token-level $F_1$ score, and it adds a verbosity-robust \emph{cover}
+score, which checks whether a gold answer appears anywhere inside a possibly wordy generated response:
+\begin{align}
+F_1(\hat a,A)&=\max_{a\in A}\frac{2\,|\hat a\cap a|}{|\hat a|+|a|}, &
+\text{Cover}(\hat a,A)&=\max_{a\in A}\mathbb{1}\!\left[\nu(a)\subseteq\nu(\hat a)\right],
+\end{align}
+where $\nu(\cdot)$ is the usual answer normalisation and $A$ is the set of acceptable gold answers;
+these follow common practice in automated RAG evaluation \citep{ragas}. \textbf{Cost} is captured by
+the wall-clock chunking time $T_{\mathcal{C}}$, the number of chunks produced $|\mathbb{C}|$, the mean
+chunk length, and the indexing and query latency. To combine quality and cost into a single verdict,
+we say that a chunker $\mathcal{C}$ is \emph{Pareto-dominated} when some other chunker $\mathcal{C}'$
+is at least as good in quality while being no more expensive:
+\begin{equation}
+Q(\mathcal{C}')\ge Q(\mathcal{C})\ \wedge\ \mathrm{Cost}(\mathcal{C}')\le\mathrm{Cost}(\mathcal{C}),
+\label{eq:pareto}
+\end{equation}
+with at least one of the two inequalities strict. The reported Pareto frontier keeps only the
+chunkers that are not dominated by any other.
+
+\subsection{Robustness and Sensitivity Analysis}
+Because the amount of retrieved context turns out to be a first-order factor, the answer quality is
+swept over several values of $k$, namely $k\in\{3,5,10,20\}$, rather than being measured at a single
+setting. For each chunker we summarise how gracefully it tolerates a larger context by reporting the
+\emph{degradation slope},
+\begin{equation}
+\Delta_{\mathcal{C}}=\frac{Q_{\mathcal{C}}(k_{\min})-Q_{\mathcal{C}}(k_{\max})}{k_{\max}-k_{\min}},
+\end{equation}
+where a smaller slope means the chunker loses less quality as more chunks are added. Generalisation
+across domains is assessed by training a single distilled model and then evaluating it on datasets it
+was not trained on, using a strict domain hold-out. Finally, the stability of the whole pipeline is
+checked by repeating key experiments with a second embedding model and with each of the retrievers in
+Eq.~\eqref{eq:rrf}.
+
+\subsection{Statistical Analysis}
+So that the reported improvements are not accepted by chance, every headline comparison reports the
+mean over queries together with a $95\%$ confidence interval obtained by bootstrap resampling with
+$10^4$ resamples. Paired comparisons between LeanChunk and each baseline use the Wilcoxon signed-rank
+test, and the size of each effect is reported with Cohen's $d$. All numbers are averaged over three
+random seeds in order to control for the variance introduced by model initialisation and data
+sampling.
+
+\subsection{Ablation Study}
+The contribution of each component is isolated by comparing several reduced versions of the method:
+(i) using the structural prior alone; (ii) using the structural prior together with the TF-IDF
+cohesion signal, that is the heuristic of Eq.~\eqref{eq:leanbound}; (iii) using the full distilled
+classifier with the calibrated threshold $\theta^\star$ of Eq.~\eqref{eq:theta}; (iv) changing the
+retriever between BM25, dense, and hybrid; and (v) changing the teacher used for distillation. This
+analysis shows how much of LeanChunk's behaviour comes from document structure, how much comes from
+cheap lexical cohesion, and how much comes from distillation, and it confirms whether the distilled
+classifier is a net gain once its very small serving cost has been taken into account.
+
+\renewcommand{\refname}{References}
+\begin{thebibliography}{Robertson and Zaragoza(2009)}
+\small
+\bibitem[Chen et al.(2024)]{densex} Chen, Tong, Hongwei Wang, Sihao Chen, Wenhao Yu, Kaixin Ma, Xinran Zhao, Hongming Zhang, and Dong Yu. 2024. ``Dense X Retrieval: What Retrieval Granularity Should We Use?'' In \emph{Proceedings of the 2024 Conference on Empirical Methods in Natural Language Processing (EMNLP)}.
+\bibitem[Cormack et al.(2009)]{rrf} Cormack, Gordon V., Charles L. A. Clarke, and Stefan B\"uttcher. 2009. ``Reciprocal Rank Fusion Outperforms Condorcet and Individual Rank Learning Methods.'' In \emph{Proceedings of the 32nd International ACM SIGIR Conference on Research and Development in Information Retrieval}, 758--759.
+\bibitem[Dasigi et al.(2021)]{qasper} Dasigi, Pradeep, Kyle Lo, Iz Beltagy, Arman Cohan, Noah A. Smith, and Matt Gardner. 2021. ``A Dataset of Information-Seeking Questions and Answers Anchored in Research Papers.'' In \emph{Proceedings of the 2021 Conference of the North American Chapter of the Association for Computational Linguistics (NAACL)}, 4599--4610.
+\bibitem[Es et al.(2023)]{ragas} Es, Shahul, Jithin James, Luis Espinosa-Anke, and Steven Schockaert. 2023. ``RAGAS: Automated Evaluation of Retrieval Augmented Generation.'' \emph{arXiv preprint} arXiv:2309.15217.
+\bibitem[Gao et al.(2023)]{ragsurvey} Gao, Yunfan, Yun Xiong, Xinyu Gao, Kangxiang Jia, Jinliu Pan, Yuxi Bi, Yi Dai, Jiawei Sun, and Haofen Wang. 2023. ``Retrieval-Augmented Generation for Large Language Models: A Survey.'' \emph{arXiv preprint} arXiv:2312.10997.
+\bibitem[Karpukhin et al.(2020)]{dpr} Karpukhin, Vladimir, Barlas O\u{g}uz, Sewon Min, Patrick Lewis, Ledell Wu, Sergey Edunov, Danqi Chen, and Wen-tau Yih. 2020. ``Dense Passage Retrieval for Open-Domain Question Answering.'' In \emph{Proceedings of the 2020 Conference on Empirical Methods in Natural Language Processing (EMNLP)}, 6769--6781.
+\bibitem[Lewis et al.(2020)]{lewis} Lewis, Patrick, Ethan Perez, Aleksandra Piktus, Fabio Petroni, Vladimir Karpukhin, Naman Goyal, Heinrich K\"uttler, et al. 2020. ``Retrieval-Augmented Generation for Knowledge-Intensive NLP Tasks.'' In \emph{Advances in Neural Information Processing Systems (NeurIPS)}.
+\bibitem[Qu et al.(2025)]{semanticcost} Qu, Renyi, Ruixuan Tu, and Forrest Bao. 2025. ``Is Semantic Chunking Worth the Computational Cost?'' In \emph{Findings of the Association for Computational Linguistics: NAACL 2025}.
+\bibitem[Reimers and Gurevych(2019)]{sbert} Reimers, Nils, and Iryna Gurevych. 2019. ``Sentence-BERT: Sentence Embeddings Using Siamese BERT-Networks.'' In \emph{Proceedings of the 2019 Conference on Empirical Methods in Natural Language Processing (EMNLP)}, 3982--3992.
+\bibitem[Robertson and Zaragoza(2009)]{bm25} Robertson, Stephen, and Hugo Zaragoza. 2009. ``The Probabilistic Relevance Framework: BM25 and Beyond.'' \emph{Foundations and Trends in Information Retrieval} 3 (4): 333--389.
+\bibitem[Sarthi et al.(2024)]{raptor} Sarthi, Parth, Salman Abdullah, Aditi Tuli, Shubh Khanna, Anna Goldie, and Christopher D. Manning. 2024. ``RAPTOR: Recursive Abstractive Processing for Tree-Organized Retrieval.'' In \emph{International Conference on Learning Representations (ICLR)}.
+\bibitem[Thakur et al.(2021)]{beir} Thakur, Nandan, Nils Reimers, Andreas R\"uckl\'e, Abhishek Srivastava, and Iryna Gurevych. 2021. ``BEIR: A Heterogeneous Benchmark for Zero-Shot Evaluation of Information Retrieval Models.'' In \emph{Advances in Neural Information Processing Systems (NeurIPS), Datasets and Benchmarks Track}.
+\bibitem[Yang et al.(2018)]{hotpot} Yang, Zhilin, Peng Qi, Saizheng Zhang, Yoshua Bengio, William W. Cohen, Ruslan Salakhutdinov, and Christopher D. Manning. 2018. ``HotpotQA: A Dataset for Diverse, Explainable Multi-Hop Question Answering.'' In \emph{Proceedings of the 2018 Conference on Empirical Methods in Natural Language Processing (EMNLP)}, 2369--2380.
+\end{thebibliography}
+
+\end{document}

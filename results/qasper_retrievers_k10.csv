@@ -1,0 +1,16 @@
+dataset,chunker,retriever,recall@10,ndcg@10,mrr,n_chunks,avg_tokens,chunk_time_s,dense_index_s
+qasper,fixed(256/32),bm25,0.4667,0.3597,0.327,4711,247.5,0.044,34.0
+qasper,fixed(256/32),dense,0.41,0.3013,0.2676,4711,247.5,0.044,34.0
+qasper,fixed(256/32),hybrid,0.4856,0.3608,0.322,4711,247.5,0.044,34.0
+qasper,recursive(256),bm25,0.4657,0.352,0.3171,4348,235.7,0.197,23.1
+qasper,recursive(256),dense,0.4199,0.3015,0.2651,4348,235.7,0.197,23.1
+qasper,recursive(256),hybrid,0.4935,0.3587,0.3169,4348,235.7,0.197,23.1
+qasper,sentence(5/5),bm25,0.4577,0.3441,0.3086,9211,111.3,0.2,44.5
+qasper,sentence(5/5),dense,0.4328,0.319,0.284,9211,111.3,0.2,44.5
+qasper,sentence(5/5),hybrid,0.4935,0.3692,0.3303,9211,111.3,0.2,44.5
+qasper,semantic(p90),bm25,0.4498,0.3385,0.3041,7235,141.7,83.177,36.8
+qasper,semantic(p90),dense,0.4219,0.3054,0.2694,7235,141.7,83.177,36.8
+qasper,semantic(p90),hybrid,0.4985,0.3684,0.3278,7235,141.7,83.177,36.8
+qasper,leanchunk(p90+struct),bm25,0.4647,0.3517,0.317,4361,235.0,3.119,28.5
+qasper,leanchunk(p90+struct),dense,0.4179,0.3007,0.2647,4361,235.0,3.119,28.5
+qasper,leanchunk(p90+struct),hybrid,0.4935,0.3587,0.317,4361,235.0,3.119,28.5

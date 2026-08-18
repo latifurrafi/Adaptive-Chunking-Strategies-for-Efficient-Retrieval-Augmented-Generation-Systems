@@ -1,0 +1,233 @@
+\documentclass[11pt]{article}
+\usepackage[margin=1in]{geometry}
+\usepackage[T1]{fontenc}
+\usepackage{amsmath,amssymb,amsfonts}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{xcolor}
+\usepackage{caption}
+\usepackage[authoryear,round]{natbib}
+\usepackage[colorlinks=true,linkcolor=blue,citecolor=blue]{hyperref}
+\setcitestyle{aysep={}}   % Chicago author-date: (Author Year), no comma
+
+\title{\vspace{-2.5em}\textbf{LeanChunk: Cost-Efficient Adaptive Chunking for\\
+Retrieval-Augmented Generation Systems}\\[0.4em]\large Analysis}
+\author{}
+\date{}
+
+\begin{document}
+\maketitle
+\vspace{-3.0em}
+
+This document provides an analytical discussion of the proposed framework and of the empirical
+results obtained under the controlled evaluation protocol. Each section interprets one component of
+the system, states why the observed behaviour is significant, and identifies the limitations that the
+evidence exposes. All reported numbers are drawn from the study's own experiments; where a comparison
+is small in scale, this is stated explicitly and revisited in the statistical analysis.
+
+\section{Benchmark and Dataset Analysis}
+The benchmark unifies ten datasets from six domains into a single schema, ranging from short-passage
+collections such as MS MARCO and FiQA to long-document collections such as QASPER, NarrativeQA, and
+CUAD. This breadth is analytically important because chunking is expected to matter very differently
+across document lengths: for a corpus of short passages there is little internal structure to exploit,
+whereas for long documents the placement of boundaries can strongly affect what is retrievable. By
+normalising every dataset to a common \texttt{documents}/\texttt{queries}/\texttt{qrels} format and
+evaluating uniformly at the document level, the benchmark removes the confound that has historically
+made chunking results incomparable across papers, following the spirit of zero-shot retrieval
+benchmarks such as BEIR \citep{beir}. A further design choice, deriving relevance from each dataset's
+own supervision (supporting facts, selected passages, or source documents) when human judgments are
+absent, is what allows heterogeneous datasets to be placed on one scale; its limitation is that such
+silver relevance is noisier than curated graded judgments and should be interpreted as a lower bound
+on achievable quality.
+
+\section{Analysis of the Chunking Portfolio and Cost Structure}
+The portfolio spans a wide cost range, and the cost differences are structural rather than incidental.
+Fixed-size, recursive, and sentence-window chunking require only string operations, whereas the
+semantic teacher computes a transformer embedding for every sentence and therefore incurs a cost that
+grows linearly with document length. This is visible directly in the measurements: on the QASPER
+corpus the semantic chunker required on the order of $146$ seconds to segment the collection, against
+roughly $5$ seconds for LeanChunk and $0.04$ seconds for fixed-size chunking, a gap of more than an
+order of magnitude (Table~\ref{tab:cost}). The analytical consequence is that any downstream benefit
+from semantic chunking must be large and consistent in order to justify a $25$ to $30$ times increase
+in preprocessing cost, a bar that prior work has argued is rarely met \citep{semanticcost}.
+
+\begin{table}[t]
+\centering\small
+\caption{Chunking cost on QASPER. The semantic teacher is one to three orders of magnitude more
+expensive than the cheap chunkers, because it embeds every sentence.}
+\label{tab:cost}
+\begin{tabular}{@{}lrrr@{}}
+\toprule
+\textbf{Chunker} & \textbf{Chunk time (s)} & \textbf{\# chunks} & \textbf{Avg.\ tokens} \\
+\midrule
+Fixed-size        & 0.04   & 4{,}711 & 247 \\
+Recursive         & 0.19   & 4{,}348 & 236 \\
+Sentence-window   & 0.20   & 9{,}211 & 111 \\
+\textbf{LeanChunk (ours)} & 2.8 & 4{,}361 & 235 \\
+Semantic (teacher)& 146.0  & 7{,}235 & 142 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\section{Analysis of Retrieval Behaviour}
+A central and somewhat unexpected observation is that the choice of retriever dominates the choice of
+chunker. Across datasets, the spread in Recall attributable to the retriever is several times larger
+than the spread attributable to the chunker. On SciFact, dense retrieval reaches Recall@10 near
+$0.80$ against $0.67$ for BM25, whereas on QASPER, whose questions are technical and lexically
+specific, BM25 outperforms dense retrieval ($0.47$ versus $0.41$). Hybrid retrieval, which fuses the
+two ranked lists by Reciprocal Rank Fusion \citep{rrf},
+\begin{equation}
+s_{\text{hyb}}(c)=\sum_{r\in\{\text{bm25},\text{dense}\}}\frac{1}{k_{\text{rrf}}+\mathrm{rank}_r(c)},
+\end{equation}
+is never the worst option and is the best on QASPER (Recall@10 up to $0.50$). The analytical
+implication is twofold: hybrid retrieval is the robust default for a chunking study because it does
+not privilege any single chunk granularity, and, more importantly, retrieval Recall is a
+low-sensitivity instrument for measuring chunk quality, since it changes little across chunkers.
+
+\section{Retrieval Quality Is a Weak Proxy for Answer Quality}
+The limited sensitivity of retrieval Recall motivates a downstream evaluation. In our experiments,
+document-level Recall is almost flat across chunkers: on QASPER it lies within roughly one percentage
+point ($0.677$ to $0.687$) for all five strategies, and a similar flatness holds on HotpotQA. A
+chunking study that reported only retrieval Recall would therefore conclude that chunking is
+irrelevant. This is the key analytical justification for evaluating chunking through the full
+generation pipeline rather than through retrieval alone: two chunkers can retrieve the same parent
+documents while presenting the generator with contexts of very different coherence and redundancy.
+
+\section{Analysis of Downstream Answer Quality}
+When answers are generated by a fixed instruction-tuned model and scored with Exact Match, token
+$F_1$, and a verbosity-robust cover score, differences between chunkers do emerge, but they are modest
+in magnitude and interact strongly with the number of retrieved chunks $k$ (Table~\ref{tab:krob}). At
+a small $k$ the chunkers are nearly tied, which is consistent with the view that when only a few, high
+quality chunks are supplied, their exact segmentation matters little. The differences widen as $k$
+increases, which is where the analysis becomes informative and is examined next.
+
+\section{The Context-Truncation Confound: A Methodological Finding}
+An important part of this analysis is negative, and it concerns how downstream chunking evaluations
+can be silently corrupted. In an initial configuration the question was appended after the retrieved
+context, and the generator applied right-truncation at its context limit. We verified that at large
+$k$ this truncation removed the question itself from the prompt, so that the model answered a question
+it had never seen, and answer quality collapsed from roughly $0.40$ to $0.04$ in $F_1$ as $k$ grew.
+This collapse is not a property of chunking; it is an artefact of prompt construction, and it happens
+to favour chunkers that produce smaller chunks, because their shorter contexts are truncated less
+often. The correction is to reserve tokens for the question and the answer cue and to truncate only
+the context, giving the budget
+\begin{equation}
+B_{\text{ctx}} \;=\; L_{\max} - L_{\text{head}} - L_{\text{tail}} - L_{\text{gen}},
+\label{eq:budget}
+\end{equation}
+and to use a long-context generator. After this correction the collapse disappears and answer quality
+declines only gently with $k$. The broader significance is methodological: any downstream chunking
+comparison that does not control for question truncation and context length may be measuring the
+generator's context limit rather than the quality of the chunks, and conclusions drawn from such a
+setup can reverse under correction.
+
+\begin{table}[t]
+\centering\small
+\caption{Downstream answer quality ($F_1$) by chunker and number of retrieved chunks $k$, after the
+truncation correction, using a long-context instruction-tuned generator. Lower degradation with $k$
+is better. LeanChunk is the flattest line on MS MARCO and overtakes the naive baselines by $k=20$ on
+HotpotQA.}
+\label{tab:krob}
+\begin{tabular}{@{}lccccccc@{}}
+\toprule
+& \multicolumn{3}{c}{\textbf{HotpotQA}} & & \multicolumn{3}{c}{\textbf{MS MARCO}} \\
+\cmidrule(lr){2-4}\cmidrule(lr){6-8}
+\textbf{Chunker} & $k{=}5$ & $k{=}10$ & $k{=}20$ & & $k{=}5$ & $k{=}10$ & $k{=}20$ \\
+\midrule
+Fixed-size        & 0.302 & 0.266 & 0.243 & & 0.250 & 0.207 & 0.155 \\
+Recursive         & 0.294 & 0.266 & 0.230 & & 0.250 & 0.207 & 0.155 \\
+Sentence-window   & 0.307 & 0.314 & 0.275 & & 0.278 & 0.216 & 0.180 \\
+Semantic (teacher)& 0.298 & 0.290 & 0.268 & & 0.279 & 0.199 & 0.167 \\
+\textbf{LeanChunk (ours)} & 0.268 & 0.286 & 0.250 & & 0.258 & 0.252 & 0.229 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\section{Analysis of $k$-Robustness}
+The most consistent signal in the corrected results is not that one chunker is uniformly best, but
+that the chunkers differ in how gracefully they tolerate a larger retrieved context. We summarise this
+with the degradation slope
+\begin{equation}
+\Delta_{\mathcal{C}}=\frac{Q_{\mathcal{C}}(k_{\min})-Q_{\mathcal{C}}(k_{\max})}{k_{\max}-k_{\min}},
+\end{equation}
+where a smaller slope indicates a chunker whose quality is more stable as $k$ grows. Fixed-size and
+recursive chunking degrade fastest, because their larger chunks fill the context budget with fewer,
+more redundant units. Structure-aware and smaller-chunk strategies degrade more slowly. LeanChunk is
+the most stable of all on MS MARCO, retaining $F_1=0.229$ at $k=20$ against $0.155$ for fixed-size
+chunking, and it overtakes both naive baselines by $k=20$ on HotpotQA (Table~\ref{tab:krob}). The
+analytical interpretation is that coherent, appropriately sized chunks pack more distinct evidence
+into a fixed budget and introduce less distracting text, which matters increasingly as more chunks are
+supplied. This identifies robustness to $k$, rather than a fixed-$k$ win, as LeanChunk's principal
+empirical advantage, a property of direct practical value because production systems often retrieve
+many chunks.
+
+\section{Analysis of the Distillation Mechanism}
+Distilling the semantic teacher into a lightweight classifier exposes a subtle failure mode that is
+worth analysing. With an uncalibrated decision threshold of one half, the classifier predicted very
+few boundaries and reached a boundary $F_1$ of only $0.099$, because genuine boundaries form roughly
+one in ten inter-sentence gaps and the model is biased toward the majority class. Introducing
+class-weighting and calibrating the threshold to maximise $F_1$,
+\begin{equation}
+\theta^\star=\arg\max_{\theta\in(0,1)} F_1\!\big(y,\ \mathbb{1}[f_\vartheta(\mathbf{x})\ge\theta]\big),
+\end{equation}
+raised boundary agreement to $F_1=0.392$ (precision $0.30$, recall $0.58$). A second and more
+cautionary observation is that faithfully reproducing the teacher is not always desirable: because the
+semantic teacher tends to over-segment, a classifier that matches it too closely inherits that
+over-segmentation and can reduce downstream quality. The practical lesson is that the distillation
+target should be chunk utility for the end task, not mere imitation of an imperfect teacher, and that
+the structural prior remains a valuable, low-variance signal in its own right.
+
+\section{Cost-Quality Pareto Analysis}
+Bringing quality and cost together clarifies where each method belongs. A chunker is Pareto-dominated
+when another is at least as good in quality while no more expensive,
+\begin{equation}
+Q(\mathcal{C}')\ge Q(\mathcal{C})\ \wedge\ \mathrm{Cost}(\mathcal{C}')\le\mathrm{Cost}(\mathcal{C}),
+\end{equation}
+with at least one inequality strict. On retrieval Recall the semantic teacher is dominated outright,
+since it is both the most expensive and no better than the cheap chunkers. On downstream answer
+quality the teacher is competitive but purchases its quality at $25$ to $30$ times the cost of
+LeanChunk. LeanChunk occupies the efficient region of the frontier: it is close in cost to fixed-size
+chunking, yet it matches or exceeds the more expensive strategies as $k$ grows. The honest reading is
+therefore not that LeanChunk dominates all baselines at every setting, but that it offers the best
+quality-per-unit-cost profile and the strongest robustness to $k$, which together constitute the
+efficiency argument that motivates the method.
+
+\section{Statistical and Validity Analysis}
+The magnitudes involved call for caution. Several downstream comparisons use on the order of $60$ to
+$300$ queries and a single seed, so absolute gaps of a few points are within plausible sampling noise
+and should not be read as decisive on their own. What lends the results credibility is the
+\emph{consistency} of the qualitative pattern, namely that fixed and recursive chunking degrade
+fastest with $k$ while LeanChunk degrades least, which holds across two datasets. To place the effect
+on firm ground, the protocol specifies bootstrap $95\%$ confidence intervals over queries, the
+Wilcoxon signed-rank test for paired comparisons, Cohen's $d$ for effect size, and averaging over
+three seeds. The main threats to validity are the use of a single small generator, which may
+understate the absolute quality of every chunker, and the reliance on silver relevance for datasets
+without curated judgments.
+
+\section{Limitations and Future Directions}
+\begin{itemize}
+  \item The $k$-robustness advantage of LeanChunk, while consistent, is demonstrated at modest query
+        counts and with one small generator; confirming it with larger models, more datasets, and
+        confidence intervals is the immediate next step.
+  \item The distillation target is currently the semantic teacher's boundaries; since that teacher can
+        over-segment, learning boundaries optimised directly for downstream answer quality is a
+        promising direction.
+  \item The tabular domain from the benchmark plan is not yet represented, and adding a table or
+        spreadsheet dataset would complete the domain coverage and test structure-aware chunking where
+        it should matter most.
+  \item Answer quality is measured with Exact Match, token $F_1$, and cover; adding a faithfulness
+        judgment would test whether coherent chunks improve grounding, not only surface overlap.
+  \item Retrieval was studied primarily under BM25, dense, and hybrid scoring; interactions between
+        chunk granularity and stronger rerankers remain to be examined.
+\end{itemize}
+
+\renewcommand{\refname}{References}
+\begin{thebibliography}{Robertson and Zaragoza(2009)}
+\small
+\bibitem[Cormack et al.(2009)]{rrf} Cormack, Gordon V., Charles L. A. Clarke, and Stefan B\"uttcher. 2009. ``Reciprocal Rank Fusion Outperforms Condorcet and Individual Rank Learning Methods.'' In \emph{Proceedings of the 32nd International ACM SIGIR Conference on Research and Development in Information Retrieval}, 758--759.
+\bibitem[Qu et al.(2025)]{semanticcost} Qu, Renyi, Ruixuan Tu, and Forrest Bao. 2025. ``Is Semantic Chunking Worth the Computational Cost?'' In \emph{Findings of the Association for Computational Linguistics: NAACL 2025}.
+\bibitem[Robertson and Zaragoza(2009)]{bm25} Robertson, Stephen, and Hugo Zaragoza. 2009. ``The Probabilistic Relevance Framework: BM25 and Beyond.'' \emph{Foundations and Trends in Information Retrieval} 3 (4): 333--389.
+\bibitem[Thakur et al.(2021)]{beir} Thakur, Nandan, Nils Reimers, Andreas R\"uckl\'e, Abhishek Srivastava, and Iryna Gurevych. 2021. ``BEIR: A Heterogeneous Benchmark for Zero-Shot Evaluation of Information Retrieval Models.'' In \emph{Advances in Neural Information Processing Systems (NeurIPS), Datasets and Benchmarks Track}.
+\end{thebibliography}
+
+\end{document}

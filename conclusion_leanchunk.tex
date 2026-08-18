@@ -1,0 +1,113 @@
+\documentclass[11pt]{article}
+\usepackage[margin=1in]{geometry}
+\usepackage[T1]{fontenc}
+\usepackage{amsmath,amssymb,amsfonts}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{xcolor}
+\usepackage{caption}
+\usepackage[authoryear,round]{natbib}
+\usepackage[colorlinks=true,linkcolor=blue,citecolor=blue]{hyperref}
+\setcitestyle{aysep={}}   % Chicago author-date: (Author Year), no comma
+
+\title{\vspace{-2.5em}\textbf{LeanChunk: Cost-Efficient Adaptive Chunking for\\
+Retrieval-Augmented Generation Systems}\\[0.4em]\large Conclusion}
+\author{}
+\date{}
+
+\begin{document}
+\maketitle
+\vspace{-3.0em}
+
+\section{Summary}
+This work presented LeanChunk, a cost-efficient and adaptive approach to document chunking for
+Retrieval-Augmented Generation, together with a unified benchmark and a controlled evaluation
+methodology for studying chunking fairly. The framework was built around a common benchmark that
+normalises ten datasets from six domains, from short-passage collections to long documents, into a single
+schema evaluated at the document level. LeanChunk itself detects chunk boundaries from two cheap,
+embedding-light signals, namely a structural prior derived from document markup and a lexical cohesion
+score computed from TF-IDF sentence vectors, and it can additionally be trained by distillation to imitate
+an expensive semantic teacher without calling a transformer at chunking time. Every method in the study
+was compared under one identical pipeline, in which the retriever and a fixed instruction-tuned generator
+were held constant and the prompt was constructed so that the question could never be truncated, so that
+the measured differences could be attributed to the chunking stage alone.
+
+\section{Addressing the Research Questions}
+With respect to the four research questions posed at the outset:
+\begin{itemize}
+  \item \textbf{RQ1} is addressed through the unified cost-aware benchmark and the joint quality-versus-cost
+        analysis, which show that the choice of retriever dominates the choice of chunker for retrieval
+        quality, and that the large computational cost of semantic chunking, roughly twenty-five to thirty
+        times that of LeanChunk, is rarely repaid by a proportional gain, consistent with earlier evidence
+        \citep{semanticcost}.
+  \item \textbf{RQ2} is addressed through LeanChunk's structural and lexical cohesion signals and its
+        distillation procedure. Cheap signals recover much of the teacher's behaviour, and after class
+        weighting and threshold calibration the distilled classifier reaches a boundary agreement of
+        $F_1=0.39$ with the teacher; at the same time, the analysis shows that faithfully imitating an
+        over-segmenting teacher is not always beneficial for the end task.
+  \item \textbf{RQ3} is addressed through the Pareto analysis, which places LeanChunk in the efficient region
+        of the quality-versus-cost frontier: its cost is close to that of fixed-size chunking, yet it matches
+        or exceeds the more expensive strategies as the amount of retrieved context grows.
+  \item \textbf{RQ4} is addressed through the robustness sweep over the number of retrieved chunks and
+        across datasets, which shows that naive fixed and recursive chunking degrade fastest as more chunks
+        are supplied, while LeanChunk degrades the least and is the most stable option at large $k$.
+\end{itemize}
+
+\section{Key Contributions Revisited}
+The principal contributions of this work include: (i) a unified, reproducible, and cost-aware benchmark
+that places fixed, recursive, sentence, semantic, and adaptive chunkers on one footing across ten datasets
+and six domains, in the spirit of zero-shot retrieval benchmarks \citep{beir}; (ii) LeanChunk, a
+lightweight, CPU-only chunker that detects boundaries from document structure and lexical cohesion,
+together with a distillation procedure that imitates a semantic teacher at a small fraction of its cost;
+(iii) a joint quality-versus-cost Pareto analysis showing that the cost of semantic chunking is rarely
+justified and that LeanChunk occupies the efficient region of the frontier; (iv) a methodological finding
+that retrieval recall is insensitive to chunking and that naive downstream evaluation is confounded by the
+generator's context limit and by question truncation, together with a simple correction; (v) a robustness
+analysis across the number of retrieved chunks and across datasets; and (vi) an open and reproducible
+implementation of the benchmark, the chunkers, and the evaluation pipeline.
+
+\section{Implications}
+The broader implication of this work is that the influence of chunking on Retrieval-Augmented Generation
+is more subtle, and more easily mismeasured, than is commonly assumed. Two factors that are often
+treated as background, namely the choice of retriever and the design of the evaluation itself, turn out to
+matter as much as the chunking algorithm. In particular, retrieval recall changes very little across chunkers
+and is therefore a poor instrument for the task, while downstream answer quality can be dominated by an
+avoidable prompt-truncation artefact rather than by chunk quality. Against this backdrop, a cheap,
+structure-aware chunker that is robust to the number of retrieved chunks emerges as a strong and practical
+default, and hybrid retrieval provides a dependable foundation regardless of chunk granularity. Taken
+together, the results argue for evaluating chunking through the full generation pipeline under carefully
+controlled conditions, and for preferring efficiency and robustness over expensive strategies whose benefit
+is difficult to demonstrate.
+
+\section{Limitations}
+As discussed in the analysis, several of the downstream comparisons use on the order of sixty to three
+hundred queries with a single random seed and a small generator, so the absolute gaps of a few points
+should be read as directional rather than definitive, and the reported protocol for confidence intervals,
+paired significance testing, and multiple seeds is intended to place them on firmer ground. The
+$k$-robustness advantage of LeanChunk, while consistent across the two datasets studied, has not yet been
+established with statistical significance at scale. The distillation procedure currently targets the boundaries
+of an imperfect teacher, and the answer-quality metrics capture surface overlap rather than faithfulness of
+grounding. Finally, the tabular domain outlined in the benchmark plan is not yet represented, which leaves
+one class of structured documents untested.
+
+\section{Future Work}
+Future extensions of this work fall into four directions. The first is to strengthen the empirical claims by
+scaling the downstream evaluation to more queries, several seeds, and a larger long-context generator, and
+by adding confidence intervals and significance tests, so that the $k$-robustness effect can be confirmed
+or refined. The second is to change the distillation target from imitation of the semantic teacher toward
+boundaries optimised directly for downstream answer quality, which the analysis suggests may be more
+rewarding than reproducing an over-segmenting teacher. The third is to broaden coverage, by adding a
+tabular or spreadsheet dataset to complete the domain range and by introducing a faithfulness judgment to
+test whether coherent chunks improve grounding rather than only surface overlap. The fourth is to study
+the interaction between chunk granularity and stronger rerankers, and to explore an adaptive, per-document
+setting of the LeanChunk threshold so that the quality-versus-cost dial can be tuned automatically to each
+document type.
+
+\renewcommand{\refname}{References}
+\begin{thebibliography}{Robertson and Zaragoza(2009)}
+\small
+\bibitem[Qu et al.(2025)]{semanticcost} Qu, Renyi, Ruixuan Tu, and Forrest Bao. 2025. ``Is Semantic Chunking Worth the Computational Cost?'' In \emph{Findings of the Association for Computational Linguistics: NAACL 2025}.
+\bibitem[Thakur et al.(2021)]{beir} Thakur, Nandan, Nils Reimers, Andreas R\"uckl\'e, Abhishek Srivastava, and Iryna Gurevych. 2021. ``BEIR: A Heterogeneous Benchmark for Zero-Shot Evaluation of Information Retrieval Models.'' In \emph{Advances in Neural Information Processing Systems (NeurIPS), Datasets and Benchmarks Track}.
+\end{thebibliography}
+
+\end{document}

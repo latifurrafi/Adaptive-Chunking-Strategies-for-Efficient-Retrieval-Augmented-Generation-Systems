@@ -1,0 +1,39 @@
+Warning: You are sending unauthenticated requests to the HF Hub. Please set a HF_TOKEN to enable higher rate limits and faster downloads.
+[1mBertModel LOAD REPORT[0m from: sentence-transformers/all-MiniLM-L6-v2
+Key                     | Status     |  | 
+------------------------+------------+--+-
+embeddings.position_ids | UNEXPECTED |  | 
+
+Notes:
+- UNEXPECTED:	can be ignored when loading from different task/architecture; not ok if you expect identical arch.
+The tied weights mapping and config for this model specifies to tie shared.weight to lm_head.weight, but both are present in the checkpoints with different values, so we will NOT tie them. You should update the config with `tie_word_embeddings=False` to silence this warning.
+Dataset: hotpotqa | eval-queries-with-answers used: 300 | retriever=hybrid | k=5 | model=google/flan-t5-base
+Generator device: mps
+
+[hotpotqa] chunker=fixed(256/32)
+  EM=0.133  F1=0.187  recall@5=0.687  (chunk 0.04s, gen 54.1s)
+
+[hotpotqa] chunker=recursive(256)
+  EM=0.133  F1=0.187  recall@5=0.685  (chunk 0.18s, gen 64.6s)
+
+[hotpotqa] chunker=sentence(5/5)
+  EM=0.170  F1=0.232  recall@5=0.683  (chunk 0.31s, gen 58.3s)
+
+[hotpotqa] chunker=semantic(p90)
+  EM=0.273  F1=0.371  recall@5=0.677  (chunk 146.42s, gen 46.0s)
+
+[hotpotqa] chunker=leanchunk(p90+struct)
+  EM=0.227  F1=0.301  recall@5=0.678  (chunk 5.35s, gen 65.6s)
+
+============================================================================================
+DOWNSTREAM ANSWER QUALITY — hotpotqa (retriever=hybrid, k=5, model=google/flan-t5-base)
+============================================================================================
+              chunker     EM     F1  recall@5  n_chunks  avg_tokens  chunk_time_s  gen_time_s  n_answered
+        semantic(p90) 0.2733 0.3714    0.6767     17535        49.9        146.42        46.0         300
+leanchunk(p90+struct) 0.2267 0.3015    0.6783     14053        62.2          5.35        65.6         300
+        sentence(5/5) 0.1700 0.2321    0.6833     12430        70.4          0.31        58.3         300
+       recursive(256) 0.1333 0.1872    0.6850      9893        88.4          0.18        64.6         300
+        fixed(256/32) 0.1333 0.1868    0.6867      9989        88.1          0.04        54.1         300
+============================================================================================
+EM/F1 = answer quality (higher better). recall@k = retrieval, for reference.
+Saved: /Users/md.latifurrahmanrafi/Desktop/Research/Adaptive Chunking Strategies for Efficient Retrieval-Augmented Generation Systems/results/hotpotqa_generation_hybrid_k5.csv / .json

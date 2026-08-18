@@ -1,0 +1,57 @@
+Warning: You are sending unauthenticated requests to the HF Hub. Please set a HF_TOKEN to enable higher rate limits and faster downloads.
+[1mBertModel LOAD REPORT[0m from: sentence-transformers/all-MiniLM-L6-v2
+Key                     | Status     |  | 
+------------------------+------------+--+-
+embeddings.position_ids | UNEXPECTED |  | 
+
+Notes:
+- UNEXPECTED:	can be ignored when loading from different task/architecture; not ok if you expect identical arch.
+Dataset: qasper | docs=281 | eval-queries=1005 | qrels=no
+
+[qasper] chunker=fixed(256/32)
+  chunked: 4711 chunks, avg 247.5 tok, in 0.04s
+  dense-encoded 4711 chunks in 34.0s
+    bm25    recall@10=0.467  ndcg=0.360  mrr=0.327
+    dense   recall@10=0.410  ndcg=0.301  mrr=0.268
+    hybrid  recall@10=0.486  ndcg=0.361  mrr=0.322
+
+[qasper] chunker=recursive(256)
+  chunked: 4348 chunks, avg 235.7 tok, in 0.20s
+  dense-encoded 4348 chunks in 23.1s
+    bm25    recall@10=0.466  ndcg=0.352  mrr=0.317
+    dense   recall@10=0.420  ndcg=0.301  mrr=0.265
+    hybrid  recall@10=0.493  ndcg=0.359  mrr=0.317
+
+[qasper] chunker=sentence(5/5)
+  chunked: 9211 chunks, avg 111.3 tok, in 0.20s
+  dense-encoded 9211 chunks in 44.5s
+    bm25    recall@10=0.458  ndcg=0.344  mrr=0.309
+    dense   recall@10=0.433  ndcg=0.319  mrr=0.284
+    hybrid  recall@10=0.493  ndcg=0.369  mrr=0.330
+
+[qasper] chunker=semantic(p90)
+  chunked: 7235 chunks, avg 141.7 tok, in 83.18s
+  dense-encoded 7235 chunks in 36.8s
+    bm25    recall@10=0.450  ndcg=0.339  mrr=0.304
+    dense   recall@10=0.422  ndcg=0.305  mrr=0.269
+    hybrid  recall@10=0.498  ndcg=0.368  mrr=0.328
+
+[qasper] chunker=leanchunk(p90+struct)
+  chunked: 4361 chunks, avg 235.0 tok, in 3.12s
+  dense-encoded 4361 chunks in 28.5s
+    bm25    recall@10=0.465  ndcg=0.352  mrr=0.317
+    dense   recall@10=0.418  ndcg=0.301  mrr=0.265
+    hybrid  recall@10=0.493  ndcg=0.359  mrr=0.317
+
+============================================================================================
+QUALITY (recall@10) — rows=chunker, cols=retriever   [qasper]
+============================================================================================
+retriever                bm25   dense  hybrid
+chunker                                      
+fixed(256/32)          0.4667  0.4100  0.4856
+leanchunk(p90+struct)  0.4647  0.4179  0.4935
+recursive(256)         0.4657  0.4199  0.4935
+semantic(p90)          0.4498  0.4219  0.4985
+sentence(5/5)          0.4577  0.4328  0.4935
+============================================================================================
+Saved: /Users/md.latifurrahmanrafi/Desktop/Research/Adaptive Chunking Strategies for Efficient Retrieval-Augmented Generation Systems/results/qasper_retrievers_k10.csv / .json

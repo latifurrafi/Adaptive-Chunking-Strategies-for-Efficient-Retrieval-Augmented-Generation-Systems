@@ -1,0 +1,144 @@
+\documentclass[11pt]{article}
+\usepackage[margin=1in]{geometry}
+\usepackage[T1]{fontenc}
+\usepackage{amsmath,amssymb,amsfonts}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{xcolor}
+\usepackage{caption}
+\usepackage[authoryear,round]{natbib}
+\usepackage[colorlinks=true,linkcolor=blue,citecolor=blue]{hyperref}
+\setcitestyle{aysep={}}   % Chicago author-date: (Author Year), no comma
+
+\title{\vspace{-2.5em}\textbf{LeanChunk: Cost-Efficient Adaptive Chunking for\\
+Retrieval-Augmented Generation Systems}\\[0.4em]\large Introduction}
+\author{}
+\date{}
+
+\begin{document}
+\maketitle
+\vspace{-3.0em}
+
+\section{Background}
+Large Language Models (LLMs) have become the foundation of modern natural language systems, yet they
+remain limited by knowledge that is fixed at training time and by a bounded context window. Retrieval-
+Augmented Generation (RAG) addresses these limitations by connecting a language model to an external
+collection of documents, retrieving the passages most relevant to a query and supplying them to the model
+at generation time \citep{lewis,ragsurvey}. This design has quickly become the dominant architecture for
+knowledge-intensive applications, including open-domain question answering, enterprise search, scientific
+assistance, and legal document analysis, because it grounds the model's output in verifiable evidence and
+allows the underlying knowledge to be updated without retraining.
+
+Every RAG pipeline begins with a step that is easy to overlook, namely \emph{document chunking}: the
+segmentation of source documents into the smaller units that are indexed and retrieved. This first step
+quietly determines the behaviour of everything that follows, because it fixes what can be retrieved at all,
+how coherent the retrieved evidence is, how many tokens the generator must read, and therefore the final
+answer quality, the latency, and the operating cost of the system. The simplest strategy, fixed-size
+chunking, cuts text into uniform windows and is fast but frequently splits a single idea across two chunks.
+More sophisticated semantic chunking instead places boundaries where the meaning of the text shifts,
+which produces more coherent units but requires a transformer embedding for every sentence and is
+therefore expensive \citep{sbert}. A growing body of evidence suggests that this additional cost is often
+not repaid by measurable downstream gains \citep{semanticcost}, which raises a practical question that has
+not been answered on a common footing: when, and by how much, does the way we chunk actually matter?
+
+\section{Problem Statement}
+Existing chunking strategies can be grouped into three broad categories, each with a distinct weakness.
+The first category contains cheap, structure-blind methods such as fixed-size and recursive chunking,
+which are fast and deterministic but fragment context and ignore the semantics of the text. The second
+category contains expensive semantic and LLM-based methods, including embedding-based semantic
+chunking and agentic chunking, which produce coherent units but incur a large and length-dependent
+computational cost whose benefit is uncertain. The third category contains query-adaptive and
+document-adaptive methods, which are promising but are frequently validated on narrow corpora, ignore
+computational cost, or are difficult to reproduce. Beyond the methods themselves, the field lacks a shared,
+cost-aware protocol for comparing chunkers, so results reported in different studies are often not
+comparable, and chunking is most commonly judged by retrieval metrics alone, which, as this work shows,
+are a low-sensitivity instrument for the task. No existing framework simultaneously evaluates every family
+of chunkers on one cost-aware footing, provides a cheap method that approaches the quality of an expensive
+one, and evaluates the effect of chunking honestly through the full generation pipeline.
+
+\section{Motivation}
+A review of the main chunking families makes the gap concrete. Cheap methods sacrifice coherence,
+expensive methods rarely justify their cost \citep{semanticcost}, adaptive methods are fragmented and
+hard to reproduce, and the surrounding evaluation practice is inconsistent because different papers use
+different datasets, retrievers, and metrics. These observations point to a single underlying need: a unified,
+reproducible, and cost-aware way to study chunking, together with a method that recovers most of the
+value of expensive chunking at a small fraction of its cost. This need motivates \textbf{LeanChunk}, a
+lightweight chunker that detects boundaries from cheap, embedding-light signals and can be trained to
+imitate an expensive teacher offline, and it motivates an accompanying evaluation methodology that
+controls for the factors, namely the retriever, the number of retrieved chunks, and the generator's context
+limit, that would otherwise confound the measurement.
+
+\section{Research Questions}
+This research is guided by four questions:
+\begin{itemize}
+  \item \textbf{RQ1:} How do chunking strategies trade off retrieval and answer quality against
+        computational cost, and does that trade-off change across document domains?
+  \item \textbf{RQ2:} Can cheap, embedding-light signals, specifically document structure and lexical
+        cohesion, reproduce the boundaries chosen by an expensive semantic teacher?
+  \item \textbf{RQ3:} Where does the proposed cost-efficient chunker lie on the quality-versus-cost
+        Pareto frontier relative to fixed, recursive, sentence, and semantic chunking?
+  \item \textbf{RQ4:} How robustly does chunking quality generalise as the number of retrieved chunks
+        $k$ grows, and as the evaluation moves from one dataset to another?
+\end{itemize}
+
+\section{Overview of the Proposed Solution}
+The proposed framework has three parts that together enable a fair and honest study of chunking. The first
+part is a unified, cost-aware benchmark that normalises ten datasets from six domains, ranging from
+short-passage collections to long documents, into one common schema and evaluates every method at the
+document level, in the spirit of zero-shot retrieval benchmarks such as BEIR \citep{beir}. The second part
+is LeanChunk itself, which places chunk boundaries using two cheap signals, a structural prior obtained
+from document markup and a lexical cohesion score computed from TF-IDF sentence vectors, and which
+can additionally be trained by distillation to reproduce the boundaries of an expensive semantic teacher
+without ever calling a transformer at chunking time. The third part is a carefully controlled
+retrieval-and-generation pipeline in which the retriever, chosen among BM25, dense, and hybrid scoring
+\citep{bm25,dpr,rrf}, and a fixed instruction-tuned generator are held constant, and in which the prompt is
+constructed so that the question is never truncated, so that every measured difference can be attributed to
+the chunking stage. Quality and cost are then reported jointly, and answer quality is examined as the number
+of retrieved chunks is varied.
+
+\section{Contributions}
+This work makes the following contributions:
+\begin{itemize}
+  \item A unified, reproducible, and cost-aware benchmark for document chunking that places fixed,
+        recursive, sentence, semantic, and adaptive chunkers on one footing across ten datasets and six
+        domains.
+  \item \textbf{LeanChunk}, a lightweight, CPU-only chunker that detects boundaries from document
+        structure and lexical cohesion, together with a distillation procedure that imitates an expensive
+        semantic teacher at a small fraction of its cost.
+  \item A joint quality-versus-cost Pareto analysis showing that the computational cost of semantic
+        chunking is rarely justified, and that LeanChunk occupies the efficient region of the frontier.
+  \item A methodological finding that retrieval recall is insensitive to chunking and that naive downstream
+        evaluation is confounded by the generator's context limit and by question truncation, together with a
+        simple correction for this confound.
+  \item A robustness analysis across the number of retrieved chunks and across datasets, showing that naive
+        fixed and recursive chunking degrade fastest as more chunks are supplied, while LeanChunk degrades
+        the least.
+  \item An open and reproducible implementation of the benchmark, the chunkers, and the evaluation
+        pipeline.
+\end{itemize}
+
+\section{Paper Organization}
+The remainder of this work is organised as follows. The methodology section formalises the chunking
+problem and describes the unified benchmark, the chunking portfolio and its semantic teacher, the proposed
+LeanChunk method and its distillation procedure, the retrieval models, the truncation-controlled generation
+pipeline, and the evaluation metrics. The analysis section then interprets the empirical results, covering the
+cost structure of the portfolio, the behaviour of retrieval, the weak relationship between retrieval recall and
+answer quality, the context-truncation confound and its correction, the robustness of each chunker to the
+number of retrieved chunks, and the joint quality-versus-cost picture. The work concludes with a statistical
+significance analysis, an ablation study that isolates the contribution of each component of LeanChunk, and
+a discussion of limitations and future directions.
+
+\renewcommand{\refname}{References}
+\begin{thebibliography}{Robertson and Zaragoza(2009)}
+\small
+\bibitem[Cormack et al.(2009)]{rrf} Cormack, Gordon V., Charles L. A. Clarke, and Stefan B\"uttcher. 2009. ``Reciprocal Rank Fusion Outperforms Condorcet and Individual Rank Learning Methods.'' In \emph{Proceedings of the 32nd International ACM SIGIR Conference on Research and Development in Information Retrieval}, 758--759.
+\bibitem[Gao et al.(2023)]{ragsurvey} Gao, Yunfan, Yun Xiong, Xinyu Gao, Kangxiang Jia, Jinliu Pan, Yuxi Bi, Yi Dai, Jiawei Sun, and Haofen Wang. 2023. ``Retrieval-Augmented Generation for Large Language Models: A Survey.'' \emph{arXiv preprint} arXiv:2312.10997.
+\bibitem[Karpukhin et al.(2020)]{dpr} Karpukhin, Vladimir, Barlas O\u{g}uz, Sewon Min, Patrick Lewis, Ledell Wu, Sergey Edunov, Danqi Chen, and Wen-tau Yih. 2020. ``Dense Passage Retrieval for Open-Domain Question Answering.'' In \emph{Proceedings of the 2020 Conference on Empirical Methods in Natural Language Processing (EMNLP)}, 6769--6781.
+\bibitem[Lewis et al.(2020)]{lewis} Lewis, Patrick, Ethan Perez, Aleksandra Piktus, Fabio Petroni, Vladimir Karpukhin, Naman Goyal, Heinrich K\"uttler, et al. 2020. ``Retrieval-Augmented Generation for Knowledge-Intensive NLP Tasks.'' In \emph{Advances in Neural Information Processing Systems (NeurIPS)}.
+\bibitem[Qu et al.(2025)]{semanticcost} Qu, Renyi, Ruixuan Tu, and Forrest Bao. 2025. ``Is Semantic Chunking Worth the Computational Cost?'' In \emph{Findings of the Association for Computational Linguistics: NAACL 2025}.
+\bibitem[Reimers and Gurevych(2019)]{sbert} Reimers, Nils, and Iryna Gurevych. 2019. ``Sentence-BERT: Sentence Embeddings Using Siamese BERT-Networks.'' In \emph{Proceedings of the 2019 Conference on Empirical Methods in Natural Language Processing (EMNLP)}, 3982--3992.
+\bibitem[Robertson and Zaragoza(2009)]{bm25} Robertson, Stephen, and Hugo Zaragoza. 2009. ``The Probabilistic Relevance Framework: BM25 and Beyond.'' \emph{Foundations and Trends in Information Retrieval} 3 (4): 333--389.
+\bibitem[Thakur et al.(2021)]{beir} Thakur, Nandan, Nils Reimers, Andreas R\"uckl\'e, Abhishek Srivastava, and Iryna Gurevych. 2021. ``BEIR: A Heterogeneous Benchmark for Zero-Shot Evaluation of Information Retrieval Models.'' In \emph{Advances in Neural Information Processing Systems (NeurIPS), Datasets and Benchmarks Track}.
+\end{thebibliography}
+
+\end{document}

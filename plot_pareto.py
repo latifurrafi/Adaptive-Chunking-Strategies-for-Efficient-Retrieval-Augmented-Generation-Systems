@@ -30,7 +30,7 @@ def pareto_front(points):
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("json_path")
-    ap.add_argument("--quality", default="recall", choices=["recall", "ndcg", "mrr"])
+    ap.add_argument("--quality", default="recall", choices=["recall", "ndcg", "mrr", "f1", "em"])
     ap.add_argument("--cost", default="chunk_time_s", choices=["chunk_time_s", "n_chunks", "avg_tokens"])
     ap.add_argument("--out", default=None)
     args = ap.parse_args()
@@ -39,10 +39,15 @@ def main():
     rows = data["rows"]
     dataset = data.get("dataset", os.path.basename(args.json_path))
 
-    # resolve the quality column (recall@k / ndcg@k / mrr)
-    qkey = "mrr"
+    # resolve the quality column (recall@k / ndcg@k / mrr / F1 / EM)
     if args.quality in ("recall", "ndcg"):
         qkey = next(k for k in rows[0] if k.startswith(args.quality + "@"))
+    elif args.quality == "f1":
+        qkey = "F1"
+    elif args.quality == "em":
+        qkey = "EM"
+    else:
+        qkey = "mrr"
     labels = [r["chunker"] for r in rows]
     ys = [r[qkey] for r in rows]
     xs = [r[args.cost] for r in rows]
